@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PennyOS kiến trúc</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work, a system map shared with peers: dense and exact, plain words
+   IDEA a control-room schematic: layers, routes, a tree of where things live
+   PICTURE a five-layer stack with a signal travelling from AI to memory
+   COLOUR plum-black ground, white ink, rose for the live path, dusk for structure
+   TYPE Inter Tight light very large + Inter
+   LAYOUT title and figures on top, stack full width; phone: one column, label over content */
+:root{color-scheme:dark;--bg:#1a0f1f;--bg2:#24152b;--bg3:#2e1c36;--ink:#ffffff;--soft:#d9cfe0;--mute:#a895b8;--rose:#ff8fa3;--dusk:#8f7aa8;--line:#4a3457}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:hidden;-webkit-text-size-adjust:100%}
+a{color:var(--rose)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(32px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{border-top:1px solid var(--line)}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance;overflow-wrap:anywhere}
+h1{font-weight:300;font-size:clamp(46px,9vw,104px)}
+h2{font-weight:500;font-size:clamp(26px,4vw,42px);margin-bottom:10px}
+h3{font-weight:600;font-size:18px}
+p{margin:0}
+.lead{font-size:clamp(17px,2vw,21px);color:var(--soft);max-width:44em;margin-top:14px}
+.sub{color:var(--mute);max-width:62ch;margin-bottom:24px}
+.note{display:inline-block;margin-top:14px;border:1px solid var(--rose);color:var(--rose);border-radius:8px;padding:4px 10px;font-size:14px}
+.nav{display:flex;gap:8px;overflow-x:auto;padding:22px 0 4px;scrollbar-width:none}
+.nav a{flex:none;color:var(--soft);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px}
+.nav a:hover,.nav a:focus-visible{border-color:var(--rose);color:var(--ink);outline:none}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:28px}
+.stat{background:var(--bg2);padding:16px 18px}
+.stat b{display:block;font:300 clamp(30px,4.5vw,48px)/1.05 "Inter Tight",sans-serif}
+.stat span{color:var(--mute);font-size:14px}
+.stack{position:relative;margin-top:32px;display:grid;gap:14px}
+.rail{position:absolute;left:27px;top:30px;bottom:30px;width:2px;background:linear-gradient(var(--rose),var(--dusk))}
+.pulse{position:absolute;left:22px;top:30px;width:12px;height:12px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 6px color-mix(in srgb,var(--rose) 25%,transparent);z-index:2}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:run 6s ease-in-out infinite}}
+@keyframes run{0%{top:30px}50%{top:calc(100% - 42px)}100%{top:30px}}
+.layer{position:relative;display:grid;grid-template-columns:56px minmax(0,220px) minmax(0,1fr);column-gap:18px;row-gap:6px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px 20px 18px 0}
+.layer.hot{border-color:var(--rose)}
+.node{grid-row:1/span 2;justify-self:center;width:16px;height:16px;border-radius:50%;background:var(--bg);border:2px solid var(--dusk);margin-top:5px;z-index:1}
+.layer.hot .node{border-color:var(--rose)}
+.k{color:var(--mute);font-size:14px}
+.layer p{color:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:13.5px;line-height:1.4;border:1px solid var(--line);background:var(--bg3);border-radius:8px;padding:4px 10px;max-width:100%;overflow-wrap:anywhere}
+.chip.real{border-color:var(--rose);color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card p{color:var(--soft);margin-top:6px}
+.card .num{font:300 30px/1.1 "Inter Tight",sans-serif;color:var(--rose);margin-bottom:8px}
+.route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:6px}
+.stop{position:relative;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:16px;margin-right:22px}
+.stop:last-child{margin-right:0}
+.stop:not(:last-child)::after{content:"";position:absolute;right:-23px;top:50%;width:22px;height:2px;background:var(--rose)}
+.stop .k{font-size:13px;color:var(--rose)}
+.stop p{color:var(--soft);font-size:14.5px;margin-top:4px}
+.lane{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.lane div{border-top:2px solid var(--dusk);padding-top:10px;color:var(--soft);font-size:14.5px}
+.lane b{display:block;color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+.tree{display:grid;gap:0}
+.lvl{position:relative;padding:0 0 18px 26px;border-left:2px solid var(--line);margin-left:9px}
+.lvl:last-child{border-left-color:transparent;padding-bottom:0}
+.lvl::before{content:"";position:absolute;left:-9px;top:4px;width:16px;height:16px;border-radius:50%;background:var(--bg);border:2px solid var(--rose)}
+.lvl .k{color:var(--rose)}
+.lvl p{color:var(--soft);margin-top:2px}
+.lvl .chips{margin-top:8px}
+.ex{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.ex div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14.5px}
+.ex div span{display:block;color:var(--mute);font-size:13px}
+.talk{display:grid;gap:10px}
+.say{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.say div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:15px}
+.say div:last-child{color:var(--soft);border-color:color-mix(in srgb,var(--rose) 45%,var(--line))}
+.slot{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.slot b{font:300 26px/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.slot span{color:var(--soft);align-self:center}
+.tech{display:flex;flex-wrap:wrap;gap:8px}
+.tech span{border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;color:var(--soft)}
+pre{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:16px;font:13px/1.55 ui-monospace,Menlo,monospace;color:var(--soft);overflow-x:auto;margin:0;max-width:100%}
+.scroll{overflow-x:auto;max-width:100%}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500}
+td code{color:var(--rose);overflow-wrap:anywhere}
+.sub code{color:var(--rose);overflow-wrap:anywhere}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:900px){.route{grid-template-columns:minmax(0,1fr)}.stop{margin:0 0 18px}.stop:last-child{margin:0}.stop:not(:last-child)::after{right:auto;left:30px;top:auto;bottom:-19px;width:2px;height:18px}.lane{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){
+.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.layer{grid-template-columns:40px minmax(0,1fr);padding:16px 16px 16px 0}
+.layer>.head{grid-column:2}.layer>.body{grid-column:2}
+.rail{left:19px}.pulse{left:14px}
+.say{grid-template-columns:minmax(0,1fr)}.say div:last-child{margin-left:16px}
+.ex{grid-template-columns:minmax(0,1fr)}
+table{font-size:13.5px}.stack-t thead{display:none}.stack-t tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack-t td{border:0;padding:3px 0}.stack-t td::before{content:attr(data-l);display:block;color:var(--mute);font-size:12.5px}
+}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <h1>PennyOS</h1>
+  
+  <p class="lead">Hệ điều hành cá nhân để giữ bối cảnh công việc. Claude, GPT, Gemini cùng đọc và ghi vào một bộ nhớ chung, nên đổi AI hay mở chat mới vẫn không phải kể lại từ đầu.</p>
+  <nav class="nav"><a href="#he-thong">Hệ thống</a><a href="#ha-tang">Hạ tầng VPS</a><a href="#cach-luu">Cách lưu trữ</a><a href="#luong">Luồng làm việc</a><a href="#mot-ngay">Một ngày</a><a href="#bao-mat">Bảo mật</a></nav>
+  <div class="stats">
+   <div class="stat"><b>5 lớp</b><span>từ chat tới bộ nhớ</span></div>
+   <div class="stat"><b>4 tầng</b><span>lưu trữ công việc</span></div>
+   <div class="stat"><b>Mọi AI</b><span>dùng chung một cổng</span></div>
+   <div class="stat"><b>1 nơi</b><span>giữ toàn bộ bối cảnh</span></div>
+   
+  </div>
+
+  <div class="stack" id="he-thong" aria-label="Năm lớp của PennyOS">
+   <div class="rail"></div><div class="pulse"></div>
+   <div class="layer hot"><div class="node"></div><div class="head"><div class="k">Lớp 1</div><h3>Nơi làm việc</h3></div><div class="body"><p>Mình làm việc thật trong chat với AI. PennyOS không thay chỗ đó, nó đứng phía sau làm bộ nhớ.</p><div class="chips"><span class="chip">Claude</span><span class="chip">ChatGPT</span><span class="chip">Gemini</span><span class="chip">Codex</span><span class="chip">Plugin cho Claude/Codex</span></div></div></div>
+   <div class="layer"><div class="node"></div><div class="head"><div class="k">Lớp 2</div><h3>Cổng kết nối AI</h3></div><div class="body"><p>Một cổng chung theo chuẩn MCP và REST API. Mỗi AI cầm một chìa khoá riêng, mở đúng phần được phép.</p><div class="chips"><span class="chip">MCP server</span><span class="chip">REST API v1</span><span class="chip">Token riêng từng AI</span></div></div></div>
+   <div class="layer"><div class="node"></div><div class="head"><div class="k">Lớp 3</div><h3>Bộ xử lý</h3></div><div class="body"><p>Server chạy trên VPS Hostinger, đóng gói trong container. Nó hiểu yêu cầu của AI, gom đúng bối cảnh rồi trả về.</p><div class="chips"><span class="chip">Node.js</span><span class="chip">Docker</span><span class="chip">VPS Hostinger</span><span class="chip">Tự kiểm tra sức khoẻ</span></div></div></div>
+   <div class="layer"><div class="node"></div><div class="head"><div class="k">Lớp 4</div><h3>Bộ nhớ</h3></div><div class="body"><p>Mọi thứ đồng bộ lên GitHub. Mỗi thay đổi đều có lịch sử, xoá web đi dữ liệu vẫn còn nguyên.</p><div class="chips"><span class="chip">GitHub</span><span class="chip">Lịch sử từng thay đổi</span></div></div></div>
+   <div class="layer"><div class="node"></div><div class="head"><div class="k">Lớp 5</div><h3>Màn hình của mình</h3></div><div class="body"><p>Web app cài lên điện thoại như một ứng dụng, có thông báo đẩy và đồng bộ lịch Google.</p><div class="chips"><span class="chip">PWA</span><span class="chip">React</span><span class="chip">Web Push</span><span class="chip">Google Calendar</span></div></div></div>
+  </div>
+ </div>
+</header>
+
+<section class="band" id="ha-tang">
+ <div class="wrap">
+  <h2>Hạ tầng: một VPS, một cổng, một bộ nhớ</h2>
+  <p class="sub">Mọi yêu cầu, từ điện thoại hay từ AI, đi qua cùng một đường. Code mới thì tự kiểm thử rồi mới lên máy chủ.</p>
+  <div class="route">
+   <div class="stop"><div class="k">Vào</div><h3>Điện thoại, AI</h3><p>Gọi qua HTTPS tới tên miền riêng</p></div>
+   <div class="stop"><div class="k">Cổng</div><h3>Reverse proxy</h3><p>Chia đường: giao diện, API, cổng AI</p></div>
+   <div class="stop"><div class="k">Xử lý</div><h3>Container ứng dụng</h3><p>Chạy riêng, tách khỏi các dự án khác trên VPS</p></div>
+   <div class="stop"><div class="k">Hệ thống</div><h3>Lớp tài khoản</h3><p>Đăng nhập, phiên, chìa khoá AI</p></div>
+   <div class="stop"><div class="k">Nhớ</div><h3>GitHub</h3><p>Giữ và đồng bộ toàn bộ dữ liệu</p></div>
+  </div>
+  <div class="lane">
+   <div><b>Viết code</b>Đẩy lên nhánh chính</div>
+   <div><b>Kiểm thử tự động</b>GitHub Actions chạy test</div>
+   <div><b>Triển khai</b>Tự cập nhật lên VPS</div>
+   <div><b>Kiểm tra</b>Máy chủ báo khoẻ mới xong</div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="cach-luu">
+ <div class="wrap two">
+  <div>
+   <h2>Cách lưu trữ: từ to tới nhỏ</h2>
+   <p class="sub">Mọi thứ xếp như cây thư mục. AI cần gì thì lấy đúng tầng đó: cả một mảng, một project, hay chỉ một việc.</p>
+   <div class="tree">
+    <div class="lvl"><div class="k">Tầng 1 · Không gian</div><h3>Work, Learning, Ideas, Life</h3><p>Mỗi không gian là một mảng đời sống, tách bạch với nhau.</p><div class="chips"><span class="chip real">Work</span><span class="chip">Learning</span><span class="chip">Ideas</span><span class="chip">Life</span></div></div>
+    <div class="lvl"><div class="k">Tầng 2 · Trong Work</div><h3>Các mảng công việc</h3><p>Mỗi mảng là một nhánh lớn: sản phẩm riêng, khách hàng, coaching, kênh nội dung.</p></div>
+    <div class="lvl"><div class="k">Tầng 3 · Trong mỗi mảng</div><h3>Project và side project</h3><p>Project chính và các side project chạy song song, mỗi cái có mục tiêu và "xong là thế nào".</p></div>
+    <div class="lvl"><div class="k">Tầng 4 · Trong mỗi project</div><h3>Việc cụ thể</h3><p>Mỗi việc có yêu cầu, tài liệu tham khảo, nơi nộp kết quả và nhật ký đã làm tới đâu.</p></div>
+   </div>
+   
+  </div>
+  <div>
+   <h3 style="margin-bottom:4px">Ví dụ một nhánh</h3>
+   <div class="ex">
+    <div><span>Không gian</span>Work</div>
+    <div><span>Mảng công việc</span>Sản phẩm riêng</div>
+    <div><span>Project</span>Bản quốc tế</div>
+    <div><span>Side project</span>Video demo</div>
+    <div><span>Việc</span>Viết kịch bản demo 60 giây</div>
+    <div><span>Việc</span>Dựng trang bán hàng</div>
+   </div>
+   <h3 style="margin:26px 0 4px">Các không gian khác chia theo cách riêng</h3>
+   <div class="grid g3" style="margin-top:10px">
+    <div class="card"><h3>Learning</h3><p>Lĩnh vực › Chủ đề › Nhánh. Mỗi mục học đi qua 3 mức: thấy hay, đang tìm hiểu, đã có trên notebook.</p></div>
+    <div class="card"><h3>Ideas</h3><p>Ý tưởng đi qua 9 bước, từ ý tưởng thô tới bản dùng cá nhân rồi thương mại.</p></div>
+    <div class="card"><h3>Life</h3><p>Nhịp sống từng ngày, người quen, ngày đặc biệt.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="luong">
+ <div class="wrap two">
+  <div>
+   <h2>Luồng làm việc hai chiều</h2>
+   <p class="sub">Mình chỉ nói bằng lời. AI tự biết cần lấy gì xuống và đẩy gì lên. Mình chốt trong chat rồi mới bảo đẩy.</p>
+   <div class="talk">
+    <div class="say"><div>"Hôm nay có việc gì?"</div><div>AI lấy danh sách việc trong ngày</div></div>
+    <div class="say"><div>"Lấy context project này"</div><div>AI đọc đúng mảng, project và các việc bên trong</div></div>
+    <div class="say"><div>"Làm việc viết kịch bản"</div><div>AI gom đủ yêu cầu, tài liệu, nơi nộp trong một lần</div></div>
+    <div class="say"><div>"Ok, đẩy lên đi"</div><div>AI ghi kết quả, nhật ký, đổi trạng thái</div></div>
+   </div>
+  </div>
+  <div>
+   <h3 style="margin-bottom:12px">Today tự lọc từ Work</h3>
+   <div class="grid">
+    <div class="card"><h3>Việc hôm nay</h3><p>Đến hạn hoặc đang làm</p></div>
+    <div class="card"><h3>Cần làm rõ</h3><p>Còn thiếu gì thì ghi rõ, có nút nhờ AI bổ sung</p></div>
+    <div class="card"><h3>Cần chú ý</h3><p>Đã trễ hạn, hiện trễ mấy ngày</p></div>
+   </div>
+   <p class="sub" style="margin-top:14px">Ghi một lần, Work và Today cùng cập nhật, không bao giờ lệch nhau.</p>
+   
+  </div>
+ </div>
+</section>
+
+<section class="band" id="mot-ngay">
+ <div class="wrap two">
+  <div>
+   <h2>Một ngày với PennyOS</h2>
+   <p class="sub">Thông báo đẩy về điện thoại theo nhịp làm việc. Lịch nhắc đổi được bằng một câu nói với AI.</p>
+  </div>
+  <div>
+   <div class="slot"><b>10:00</b><span>Check lịch làm việc</span></div>
+   <div class="slot"><b>13:00</b><span>Còn việc gì hôm nay</span></div>
+   <div class="slot"><b>17:00</b><span>Đứng dậy vận động</span></div>
+   <div class="slot"><b>20:00</b><span>Làm việc tiếp</span></div>
+   <div class="slot"><b>22:00</b><span>Check nốt để hoàn thiện</span></div>
+   <div class="slot"><b>01:00</b><span>Tắt máy nghỉ thôi</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="bao-mat">
+ <div class="wrap">
+  <h2>Bảo mật</h2>
+  <p class="sub">An toàn ngay từ thiết kế, kể cả khi nhiều AI cùng kết nối một lúc.</p>
+  <div class="grid">
+   <div class="card"><h3>Mỗi AI một chìa khoá</h3><p>Thu hồi riêng từng cái, không dùng mật khẩu tài khoản</p></div>
+   <div class="card"><h3>Bí mật không nằm trong code</h3><p>Chỉ ở trên máy chủ, quét tự động trước khi đẩy code</p></div>
+   <div class="card"><h3>Quyền tối thiểu</h3><p>Mỗi kết nối ngoài chỉ chạm đúng phần nó cần</p></div>
+   <div class="card"><h3>Mọi thay đổi có dấu vết</h3><p>Ai sửa, lúc nào, sửa gì đều xem lại được</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h3 style="margin-bottom:14px">Công nghệ đang dùng</h3>
+  <div class="tech"><span>React 19</span><span>Vite</span><span>Tailwind</span><span>shadcn/ui</span><span>Node.js 22</span><span>Express</span><span>Docker</span><span>Nginx</span><span>GitHub</span><span>GitHub Actions</span><span>MCP</span><span>PWA</span><span>Web Push</span><span>Google Calendar API</span><span>VPS Hostinger</span></div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">Xây và vận hành bởi Penny (Phương) · <a href="https://pennydinh.click">pennydinh.click</a></div>
+</footer>
+<script>
+{
+ for (const t of document.querySelectorAll('table.stack-t')) {
+  const heads = [...t.querySelectorAll('thead th')].map(h => h.textContent);
+  for (const r of t.querySelectorAll('tbody tr')) [...r.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
+ }
+}
+</script>
+</body>
+</html>
